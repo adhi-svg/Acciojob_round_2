@@ -12,6 +12,12 @@ from app.services.redis_service import get_redis
 router = APIRouter(prefix="/api/support", tags=["support"])
 
 
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
 def get_order_status(db: Session, order_id: str) -> dict | None:
     order = db.get(Order, order_id)
     if order is None:
@@ -29,6 +35,7 @@ def get_rider_location(rider_id: str | None) -> dict | None:
             return None
         return {"lat": float(data["lat"]), "lng": float(data["lng"]),
                 "heading": float(data.get("heading", 0)),
+                "speed": float(data.get("speed", 0)),
                 "last_seen": data.get("last_seen")}
     except Exception:
         return None
@@ -45,7 +52,7 @@ def calculate_order_delay(db: Session, order_id: str) -> dict:
     if order is None:
         return {"delayed": False, "reason": "missing_order", "delay_minutes": None}
     now = datetime.now(timezone.utc)
-    age = (now - order.created_at).total_seconds() / 60
+    age = (now - _as_utc(order.created_at)).total_seconds() / 60
     if age < 15:
         return {"delayed": False, "reason": None, "delay_minutes": round(age, 1)}
     if order.payment_status != "SUCCEEDED":
